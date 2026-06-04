@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ops Monitor — System Observability</title>
+
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/dashboard.css" />
+
+  <!-- Chart.js (CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app">
+
+    <!-- ===== Top bar ===== -->
+    <header class="topbar">
+      <div class="topbar__brand">
+        <span class="logo-mark">◧</span>
+        Ops Monitor
+        <small>System Observability</small>
+      </div>
+      <div class="topbar__spacer"></div>
+      <div class="topbar__status">
+        <span id="last-updated">updated --</span>
+      </div>
+      <button id="live-toggle" class="topbar__clock live-indicator" title="Pause / resume live updates">
+        <span class="dot dot--ok blink"></span> LIVE
+      </button>
+      <span id="clock" class="topbar__clock">--:--:--</span>
+    </header>
+
+    <!-- ===== Dashboard grid ===== -->
+    <main class="dash">
+
+      <!-- Zone 1: summary KPIs -->
+      <section class="zone-kpis">
+        <div id="kpi-bar"></div>
+      </section>
+
+      <!-- Zone 2: charts -->
+      <section class="zone-timeseries panel">
+        <div class="panel__header">
+          <h2 class="panel__title">Error Rate &amp; Response Time</h2>
+          <span class="panel__meta">rolling window · 5s</span>
+        </div>
+        <div class="panel__body">
+          <div id="timeseries"></div>
+        </div>
+      </section>
+
+      <section class="zone-resources panel">
+        <div class="panel__header">
+          <h2 class="panel__title">Resource Utilization</h2>
+          <span class="panel__meta">fleet avg</span>
+        </div>
+        <div class="panel__body">
+          <div id="resources"></div>
+        </div>
+      </section>
+
+      <!-- Zone 3: health + alerts -->
+      <section class="zone-health panel">
+        <div class="panel__header">
+          <h2 class="panel__title">Service Health</h2>
+          <span class="panel__meta alerts-head-counts" id="health-counts"></span>
+        </div>
+        <div class="panel__body">
+          <div id="service-health"></div>
+        </div>
+      </section>
+
+      <section class="zone-alerts panel">
+        <div class="panel__header">
+          <h2 class="panel__title">Active Alerts</h2>
+          <span class="panel__meta alerts-head-counts" id="alert-counts"></span>
+        </div>
+        <div class="panel__body">
+          <div id="alerts"></div>
+        </div>
+      </section>
+
+      <!-- Zone 4: log table -->
+      <section class="zone-logs panel">
+        <div class="panel__header">
+          <h2 class="panel__title">Log Stream</h2>
+          <span class="panel__meta">live tail</span>
+        </div>
+        <div class="panel__body">
+          <div id="logs"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ===== Scripts (order matters) ===== -->
+  <script src="js/data/mock-data.js"></script>
+  <script src="js/services/data-service.js"></script>
+  <script src="js/panels/kpi-bar.js"></script>
+  <script src="js/panels/time-series.js"></script>
+  <script src="js/panels/resource-gauges.js"></script>
+  <script src="js/panels/service-health.js"></script>
+  <script src="js/panels/alert-panel.js"></script>
+  <script src="js/panels/log-table.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

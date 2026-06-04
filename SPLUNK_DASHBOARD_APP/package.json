@@ -1,0 +1,12 @@
+{
+  "name": "ops-monitor-dashboard",
+  "version": "1.0.0",
+  "description": "Static observability dashboard (Splunk dark theme) with mock telemetry.",
+  "private": true,
+  "scripts": {
+    "test": "node test/smoke-test.js",
+    "serve": "python -m http.server 8000"
+  },
+  "keywords": ["dashboard", "observability", "monitoring", "splunk", "metrics"],
+  "license": "MIT"
+}

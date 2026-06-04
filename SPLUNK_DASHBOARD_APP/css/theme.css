@@ -1,0 +1,180 @@
+/* ============================================================
+   theme.css — Classic Splunk dark theme
+   Color tokens, typography, resets, shared primitives
+   ============================================================ */
+
+:root {
+  /* Backgrounds */
+  --bg-app:        #0d0d14;
+  --bg-panel:      #1a1a24;
+  --bg-panel-head: #13131b;
+  --bg-elevated:   #21212d;
+  --bg-row-hover:  #23232f;
+
+  /* Accent + status */
+  --accent:        #f8703c;  /* Splunk orange */
+  --accent-dim:    #b6532b;
+  --ok:            #5fd35f;
+  --warn:          #f5c518;
+  --crit:          #dc4e41;
+  --info:          #4fa3ff;
+
+  /* Text */
+  --text:          #dcdce0;
+  --text-muted:    #8a8a99;
+  --text-faint:    #5a5a68;
+
+  /* Lines / borders */
+  --border:        #2a2a38;
+  --border-soft:   #20202b;
+  --grid-line:     #2a2a38;
+
+  /* Severity backgrounds (translucent) */
+  --crit-bg:  rgba(220, 78, 65, 0.12);
+  --warn-bg:  rgba(245, 197, 24, 0.12);
+  --ok-bg:    rgba(95, 211, 95, 0.10);
+  --info-bg:  rgba(79, 163, 255, 0.12);
+
+  /* Typography */
+  --font-sans: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "Cascadia Code", "Consolas", "Roboto Mono", monospace;
+
+  /* Spacing / shape */
+  --radius: 4px;
+  --gap: 12px;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg-app);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Scrollbars — dark, thin */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg-app); }
+::-webkit-scrollbar-thumb {
+  background: #33333f;
+  border-radius: 5px;
+  border: 2px solid var(--bg-app);
+}
+::-webkit-scrollbar-thumb:hover { background: #44444f; }
+
+/* Shared primitives ----------------------------------------- */
+
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel__header {
+  background: var(--bg-panel-head);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel__title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text);
+  margin: 0;
+}
+
+.panel__title::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 12px;
+  background: var(--accent);
+  margin-right: 8px;
+  vertical-align: -1px;
+  border-radius: 1px;
+}
+
+.panel__meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.panel__body {
+  padding: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Status text colors */
+.t-ok   { color: var(--ok); }
+.t-warn { color: var(--warn); }
+.t-crit { color: var(--crit); }
+.t-info { color: var(--info); }
+.t-muted{ color: var(--text-muted); }
+.t-accent { color: var(--accent); }
+
+/* Status dot */
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+.dot--ok   { background: var(--ok);   box-shadow: 0 0 6px var(--ok); }
+.dot--warn { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+.dot--crit { background: var(--crit); box-shadow: 0 0 6px var(--crit); }
+
+/* Pills / badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  font-family: var(--font-mono);
+}
+.badge--ok   { background: var(--ok-bg);   color: var(--ok); }
+.badge--warn { background: var(--warn-bg); color: var(--warn); }
+.badge--crit { background: var(--crit-bg); color: var(--crit); }
+.badge--info { background: var(--info-bg); color: var(--info); }
+
+/* Utility */
+.mono { font-family: var(--font-mono); }
+.blink { animation: blink 1.1s steps(2, start) infinite; }
+@keyframes blink { to { opacity: 0.35; } }
+
+.pulse {
+  animation: pulse 2s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
