@@ -1,0 +1,271 @@
+{
+  "name": "02 \u00b7 Contract Analysis & Report Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Contract Analysis & Report Pipeline\n\n**Requires ingestion workflow to have run first.**\n\n**Three analysis modes:**\n- `risks` \u2014 flags high/medium/low risk clauses with reasons\n- `obligations` \u2014 extracts party duties and deadlines\n- `key_terms` \u2014 pulls dates, caps, notice periods\n\n**Test with:**\n```\ncurl -X POST <webhook-url> \\\n  -H 'Content-Type: application/json' \\\n  -d '{\n    \"contract_id\": \"CTR-2025-047\",\n    \"analysis_type\": \"risks\",\n    \"question\": \"What are the liability and indemnification risks?\"\n  }'\n```",
+        "height": 240,
+        "width": 480,
+        "color": 5
+      },
+      "id": "7c5f93ab-29cc-4fef-bc67-20c2d2154b58",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "analyze-contract",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "6cedb12a-b7aa-4c08-83a8-8a5b8d17fb2f",
+      "name": "Analysis Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        380
+      ],
+      "webhookId": "b7425dcb-40ee-47cf-8897-03a0087b3a09"
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $json;\nconst probes = {\n  risks: 'liability indemnification termination penalty clause risk',\n  obligations: 'party shall must obligations duties responsibilities',\n  key_terms: 'effective date term payment governing law notice period'\n};\nconst input = req.question || probes[req.analysis_type] || req.analysis_type || 'analyze contract';\nreturn [{ json: { ...req, embed_input: input } }];"
+      },
+      "id": "a59fa9cd-4ee8-424b-b27d-e01714a3f5a9",
+      "name": "Prepare Query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_OPENAI_KEY_HERE"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"text-embedding-3-small\", input: $json.embed_input }) }}",
+        "options": {}
+      },
+      "id": "b59d388a-4c36-4147-aaa3-2c3e63e6a4e6",
+      "name": "Embed Query (OpenAI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/api/v1/collections/contracts/query",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query_embeddings: [$json.data[0].embedding], n_results: 6, where: { contract_id: $('Analysis Request').item.json.contract_id }, include: ['documents', 'metadatas', 'distances'] }) }}",
+        "options": {}
+      },
+      "id": "e0cb25b6-ee0d-4129-b51b-11c34815fb0d",
+      "name": "ChromaDB Filtered Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const docs = $json.documents[0];\nconst req = $('Analysis Request').item.json;\nconst ctx = docs.join('\\n\\n---\\n\\n');\n\nconst prompts = {\n  risks:\n    'You are a contract lawyer. Identify clauses that pose legal or financial risk to the Client. ' +\n    'Return ONLY valid JSON: {\"risks\":[{\"clause_text\":\"...\",\"risk_level\":\"high|medium|low\",\"reason\":\"...\",\"recommendation\":\"...\"}]}',\n  obligations:\n    'Extract all obligations for each party. ' +\n    'Return ONLY valid JSON: {\"obligations\":[{\"party\":\"...\",\"action\":\"...\",\"deadline\":\"...\",\"clause_text\":\"...\"}]}',\n  key_terms:\n    'Extract key commercial terms. ' +\n    'Return ONLY valid JSON: {\"terms\":{\"effective_date\":\"...\",\"term_length\":\"...\",\"payment_terms\":\"...\",\"notice_period\":\"...\",\"governing_law\":\"...\",\"liability_cap\":\"...\",\"auto_renewal\":\"...\",\"arbitration\":\"...\"}}'  \n};\n\nconst systemPrompt = (prompts[req.analysis_type] ||\n  'Analyze the contract section and return your findings as valid JSON.') +\n  '\\n\\nContract sections to analyze:\\n' + ctx;\n\nreturn [{\n  json: {\n    system: systemPrompt,\n    user: req.question || 'Analyze the contract',\n    contract_id: req.contract_id,\n    analysis_type: req.analysis_type\n  }\n}];"
+      },
+      "id": "f56a4619-fe19-41ef-977d-c8f67b4051ce",
+      "name": "Build Analysis Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_OPENAI_KEY_HERE"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"gpt-4o\", temperature: 0.1, response_format: { type: \"json_object\" }, messages: [ { role: \"system\", content: $json.system }, { role: \"user\", content: $json.user } ] }) }}",
+        "options": {}
+      },
+      "id": "fc0d7f64-4392-479a-888b-9bc01d7ad950",
+      "name": "GPT-4 Structured Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.choices[0].message.content;\nconst report = JSON.parse(raw);\nconst meta = $('Build Analysis Prompt').item.json;\nreturn [{\n  json: {\n    contract_id: meta.contract_id,\n    analysis_type: meta.analysis_type,\n    report,\n    generated_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "7eb766a4-9cf6-4de6-ac3b-2d2c5ea819ec",
+      "name": "Parse Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "1f5dde24-507b-448f-b40e-d00ac083fe0a",
+      "name": "Return Report",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        380
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Analysis Request": {
+      "main": [
+        [
+          {
+            "node": "Prepare Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Query": {
+      "main": [
+        [
+          {
+            "node": "Embed Query (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed Query (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "ChromaDB Filtered Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ChromaDB Filtered Search": {
+      "main": [
+        [
+          {
+            "node": "Build Analysis Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Analysis Prompt": {
+      "main": [
+        [
+          {
+            "node": "GPT-4 Structured Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GPT-4 Structured Report": {
+      "main": [
+        [
+          {
+            "node": "Parse Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Report": {
+      "main": [
+        [
+          {
+            "node": "Return Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "40b3501b-b494-4d80-96d9-05b60ae32129",
+  "meta": {
+    "instanceId": "contract-analyzer-rag"
+  },
+  "id": "d93d800d-b01d-4ca1-ae5c-b56fd59926c6",
+  "tags": []
+}

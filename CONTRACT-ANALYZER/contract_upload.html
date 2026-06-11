@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contract Uploader</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #F7F5F0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .card { background: #fff; border-radius: 16px; border: 0.5px solid #E7E5E0; padding: 32px; width: 100%; max-width: 520px; }
+  h1 { font-size: 18px; font-weight: 600; color: #1C1917; margin-bottom: 4px; }
+  .sub { font-size: 13px; color: #78716C; margin-bottom: 28px; }
+  label { display: block; font-size: 12px; font-weight: 500; color: #78716C; margin-bottom: 5px; }
+  input[type="text"], input[type="url"] {
+    width: 100%; padding: 9px 12px; border: 0.5px solid #D6D3CE; border-radius: 8px;
+    font-size: 13px; color: #1C1917; background: #FAFAF8; outline: none;
+    transition: border-color .15s;
+  }
+  input[type="text"]:focus, input[type="url"]:focus { border-color: #A8A29E; }
+  .field { margin-bottom: 16px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .drop-zone {
+    border: 1.5px dashed #D6D3CE; border-radius: 10px; padding: 28px 20px;
+    text-align: center; cursor: pointer; background: #FAFAF8;
+    transition: border-color .15s, background .15s; margin-bottom: 20px;
+  }
+  .drop-zone.drag { border-color: #1C1917; background: #F0EDE8; }
+  .drop-zone.has-file { border-color: #059669; background: #ECFDF5; }
+  .drop-icon { font-size: 28px; margin-bottom: 8px; }
+  .drop-text { font-size: 13px; color: #78716C; }
+  .drop-text strong { color: #1C1917; }
+  .file-name { font-size: 12px; color: #059669; font-weight: 500; margin-top: 6px; }
+  input[type="file"] { display: none; }
+  button {
+    width: 100%; padding: 12px; background: #1C1917; color: #fff; border: none;
+    border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: opacity .15s;
+  }
+  button:hover { opacity: 0.88; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .status { margin-top: 16px; padding: 12px 14px; border-radius: 8px; font-size: 13px; display: none; }
+  .status.success { background: #ECFDF5; color: #065F46; border: 0.5px solid #059669; display: block; }
+  .status.error   { background: #FEF2F2; color: #991B1B; border: 0.5px solid #DC2626; display: block; }
+  .status.loading { background: #F7F5F0; color: #78716C; border: 0.5px solid #D6D3CE; display: block; }
+  .divider { border: none; border-top: 0.5px solid #E7E5E0; margin: 20px 0; }
+  .section-label { font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: #A8A29E; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Contract Uploader</h1>
+  <p class="sub">Sends your PDF to the n8n ingestion webhook with metadata</p>
+
+  <div class="field">
+    <label>n8n Webhook URL</label>
+    <input type="url" id="webhookUrl"
+      value="http://localhost:5678/webhook/ingest-contract"
+      placeholder="http://localhost:5678/webhook/ingest-contract" />
+  </div>
+
+  <hr class="divider">
+  <p class="section-label">Contract file</p>
+
+  <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+    <div class="drop-icon">📄</div>
+    <div class="drop-text"><strong>Click to choose</strong> or drag a PDF here</div>
+    <div class="file-name" id="fileName"></div>
+  </div>
+  <input type="file" id="fileInput" accept=".pdf">
+
+  <hr class="divider">
+  <p class="section-label">Contract metadata</p>
+
+  <div class="field">
+    <label>Contract ID</label>
+    <input type="text" id="contract_id" value="CTR-2025-047" />
+  </div>
+  <div class="row">
+    <div class="field">
+      <label>Contract type</label>
+      <input type="text" id="contract_type" value="vendor" />
+    </div>
+    <div class="field">
+      <label>Effective date</label>
+      <input type="text" id="effective_date" value="2025-06-01" />
+    </div>
+  </div>
+  <div class="row">
+    <div class="field">
+      <label>Party A (Client)</label>
+      <input type="text" id="party_a" value="Acme Corp" />
+    </div>
+    <div class="field">
+      <label>Party B (Vendor)</label>
+      <input type="text" id="party_b" value="Vendor Inc" />
+    </div>
+  </div>
+
+  <button id="uploadBtn" onclick="upload()" disabled>Choose a PDF to upload</button>
+  <div class="status" id="status"></div>
+</div>
+
+<script>
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const fileName  = document.getElementById('fileName');
+  const uploadBtn = document.getElementById('uploadBtn');
+  const status    = document.getElementById('status');
+  let selectedFile = null;
+
+  fileInput.addEventListener('change', e => setFile(e.target.files[0]));
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag');
+    const f = e.dataTransfer.files[0];
+    if (f && f.type === 'application/pdf') setFile(f);
+    else showStatus('error', 'Please drop a PDF file.');
+  });
+
+  function setFile(f) {
+    if (!f) return;
+    selectedFile = f;
+    fileName.textContent = f.name + ' (' + (f.size / 1024).toFixed(1) + ' KB)';
+    dropZone.classList.add('has-file');
+    uploadBtn.disabled = false;
+    uploadBtn.textContent = 'Upload contract';
+    status.className = 'status';
+  }
+
+  async function upload() {
+    const url = document.getElementById('webhookUrl').value.trim();
+    if (!url)          { showStatus('error', 'Enter your n8n webhook URL first.'); return; }
+    if (!selectedFile) { showStatus('error', 'Choose a PDF file first.'); return; }
+
+    uploadBtn.disabled = true;
+    uploadBtn.textContent = 'Uploading…';
+    showStatus('loading', 'Sending to n8n…');
+
+    const form = new FormData();
+    form.append('data',          selectedFile);
+    form.append('contract_id',   document.getElementById('contract_id').value);
+    form.append('contract_type', document.getElementById('contract_type').value);
+    form.append('party_a',       document.getElementById('party_a').value);
+    form.append('party_b',       document.getElementById('party_b').value);
+    form.append('effective_date',document.getElementById('effective_date').value);
+
+    try {
+      const res  = await fetch(url, { method: 'POST', body: form });
+      const text = await res.text();
+      let display = text;
+      try { display = JSON.stringify(JSON.parse(text), null, 2); } catch {}
+
+      if (res.ok) {
+        showStatus('success', '✓ Uploaded successfully\n\n' + display);
+        uploadBtn.textContent = 'Upload another';
+      } else {
+        showStatus('error', 'Server returned ' + res.status + ':\n' + display);
+        uploadBtn.textContent = 'Upload contract';
+      }
+    } catch (err) {
+      showStatus('error', 'Could not reach the webhook.\n\nMake sure:\n• n8n is running\n• The workflow is activated\n• The URL is correct\n\n' + err.message);
+      uploadBtn.textContent = 'Upload contract';
+    }
+    uploadBtn.disabled = false;
+  }
+
+  function showStatus(type, msg) {
+    status.className = 'status ' + type;
+    status.style.whiteSpace = 'pre-wrap';
+    status.textContent = msg;
+  }
+</script>
+</body>
+</html>

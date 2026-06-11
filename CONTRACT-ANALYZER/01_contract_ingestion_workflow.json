@@ -1,0 +1,231 @@
+{
+  "name": "01 \u00b7 Contract Ingestion Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Contract Ingestion Pipeline\n\n**Before activating:**\n1. Replace `YOUR_OPENAI_KEY` in the **Embed Section** node header\n2. Run ChromaDB: `docker run -p 8000:8000 chromadb/chroma`\n3. Create the collection once: `curl -X POST http://localhost:8000/api/v1/collections -H 'Content-Type: application/json' -d '{\"name\":\"contracts\"}'`\n\n**Test upload:**\n```\ncurl -X POST <webhook-url> \\\n  -F 'data=@CTR-2025-047.pdf' \\\n  -F 'contract_id=CTR-2025-047' \\\n  -F 'contract_type=vendor' \\\n  -F 'party_a=Acme Corp' \\\n  -F 'party_b=Vendor Inc' \\\n  -F 'effective_date=2025-06-01'\n```",
+        "height": 230,
+        "width": 460,
+        "color": 5
+      },
+      "id": "6fe908ab-9f9b-407d-a314-47dbe14f7c99",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ingest-contract",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "8bf66d4b-497b-45a3-8d32-52786e66d42d",
+      "name": "Contract Upload",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        360
+      ],
+      "webhookId": "00a30878-a050-4574-aed7-28a4f68b0127"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "options": {}
+      },
+      "id": "e3d6c53a-6896-491b-bae9-c845966daa3d",
+      "name": "Extract Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        460,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $json.text;\nconst upload = $('Contract Upload').item.json;\n\nconst meta = {\n  contract_id: upload.contract_id || 'CTR-UNKNOWN',\n  contract_type: upload.contract_type || 'vendor',\n  party_a: upload.party_a || 'Unknown',\n  party_b: upload.party_b || 'Unknown',\n  effective_date: upload.effective_date || ''\n};\n\nconst re = /(?=(?:^|\\n)(?:\\d+\\.|Article|Section|ARTICLE)\\s+\\w)/m;\nconst sections = text.split(re).filter(s => s.trim().length > 60);\n\nconst typeMap = {\n  termination: /terminat/i,\n  liability: /liabilit|indemnif/i,\n  payment: /payment|invoice|fee/i,\n  ip: /intellectual property|copyright|work product/i,\n  confidentiality: /confidential|non-disclosure/i,\n  dispute: /arbitrat|dispute|govern/i\n};\n\nreturn sections.map((s, i) => {\n  const clause_type = Object.keys(typeMap).find(k => typeMap[k].test(s)) ?? 'general';\n  return { json: { text: s.trim().slice(0, 2000), idx: i, clause_type, ...meta } };\n});"
+      },
+      "id": "02adda81-cca5-443d-b18c-db034200ed32",
+      "name": "Split by Sections",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_OPENAI_KEY_HERE"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"text-embedding-3-small\", input: $json.text }) }}",
+        "options": {}
+      },
+      "id": "c1b95966-7d07-4083-816d-1dd1af7943cc",
+      "name": "Embed Section (OpenAI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const embedding = $json.data[0].embedding;\nconst chunk = $('Split by Sections').item.json;\nreturn [{\n  json: {\n    contract_id: chunk.contract_id,\n    contract_type: chunk.contract_type,\n    party_a: chunk.party_a,\n    party_b: chunk.party_b,\n    effective_date: chunk.effective_date,\n    idx: chunk.idx,\n    clause_type: chunk.clause_type,\n    text: chunk.text,\n    embedding\n  }\n}];"
+      },
+      "id": "72229a92-8d49-4640-b321-d65cfcf13da8",
+      "name": "Merge Embedding + Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/api/v1/collections/contracts/add",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ids: [$json.contract_id + '_' + $json.idx], embeddings: [$json.embedding], documents: [$json.text], metadatas: [{ contract_id: $json.contract_id, clause_type: $json.clause_type, contract_type: $json.contract_type, party_a: $json.party_a, party_b: $json.party_b }] }) }}",
+        "options": {}
+      },
+      "id": "1b84423a-d7da-4fa8-a655-70ec80043fbf",
+      "name": "Store in ChromaDB",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1340,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, contract_id: $('Merge Embedding + Metadata').first().json.contract_id, sections_stored: $input.all().length }) }}",
+        "options": {}
+      },
+      "id": "6ba49cd5-a20f-4eb4-8299-dbf37d143538",
+      "name": "Success Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        360
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Contract Upload": {
+      "main": [
+        [
+          {
+            "node": "Extract Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text": {
+      "main": [
+        [
+          {
+            "node": "Split by Sections",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split by Sections": {
+      "main": [
+        [
+          {
+            "node": "Embed Section (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embed Section (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Merge Embedding + Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Embedding + Metadata": {
+      "main": [
+        [
+          {
+            "node": "Store in ChromaDB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store in ChromaDB": {
+      "main": [
+        [
+          {
+            "node": "Success Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "35f92a60-ecf4-43c2-8053-04dfe658ad1d",
+  "meta": {
+    "instanceId": "contract-analyzer-rag"
+  },
+  "id": "50f4c5cd-91fa-4114-8f46-9b4179c0e971",
+  "tags": []
+}
