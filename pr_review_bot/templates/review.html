@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PR Review — {{ pr_title }}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0d1117; --surface: #161b22; --border: #30363d; --text: #e6edf3;
+      --muted: #8b949e; --high: #f85149; --high-bg: #2d1217;
+      --medium: #d29922; --medium-bg: #272115; --low: #3fb950; --low-bg: #0d2119;
+      --accent: #58a6ff; --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    }
+    body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.6; min-height: 100vh; }
+    .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 32px; position: sticky; top: 0; z-index: 100; }
+    .header-title { font-size: 15px; font-weight: 600; }
+    .header-title a { color: var(--accent); text-decoration: none; }
+    .header-meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .main { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
+    .summary-bar { display: flex; gap: 12px; margin-bottom: 28px; flex-wrap: wrap; }
+    .badge { padding: 6px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; border: 1px solid transparent; }
+    .badge-high   { background: var(--high-bg);   color: var(--high);   border-color: var(--high); }
+    .badge-medium { background: var(--medium-bg); color: var(--medium); border-color: var(--medium); }
+    .badge-low    { background: var(--low-bg);    color: var(--low);    border-color: var(--low); }
+    .badge-total  { background: var(--surface);   color: var(--muted);  border-color: var(--border); }
+    .section-header { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; margin: 28px 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .finding-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 12px; display: grid; grid-template-columns: auto 1fr; gap: 12px; transition: opacity 0.2s; }
+    .finding-card.suppressed { opacity: 0.4; }
+    .finding-card.suppressed .finding-message { text-decoration: line-through; }
+    .finding-check input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent); margin-top: 2px; }
+    .finding-meta { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
+    .sev-pill { padding: 2px 9px; border-radius: 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .sev-HIGH   { background: var(--high-bg);   color: var(--high); }
+    .sev-MEDIUM { background: var(--medium-bg); color: var(--medium); }
+    .sev-LOW    { background: var(--low-bg);    color: var(--low); }
+    .cat-pill { padding: 2px 9px; border-radius: 12px; font-size: 11px; background: #1c2128; color: var(--muted); border: 1px solid var(--border); }
+    .file-loc { font-family: monospace; font-size: 12px; color: var(--accent); }
+    .finding-message { color: var(--text); margin-bottom: 6px; }
+    .finding-suggestion { font-size: 12px; color: var(--muted); border-left: 3px solid var(--border); padding-left: 10px; margin-top: 6px; }
+    .notes-section { margin: 28px 0; }
+    .notes-section label { display: block; font-weight: 600; margin-bottom: 8px; }
+    .notes-section textarea { width: 100%; min-height: 100px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 12px; font-family: var(--font); font-size: 14px; resize: vertical; }
+    .notes-section textarea:focus { outline: none; border-color: var(--accent); }
+    .action-bar { display: flex; gap: 12px; margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border); }
+    .btn { padding: 10px 24px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; flex: 1; }
+    .btn-approve { background: #238636; color: #fff; }
+    .btn-approve:hover { background: #2ea043; }
+    .btn-reject  { background: #b62324; color: #fff; }
+    .btn-reject:hover  { background: #da3633; }
+    .empty { color: var(--muted); font-style: italic; padding: 12px 0; }
+    .toast { position: fixed; bottom: 24px; right: 24px; background: #238636; color: #fff; padding: 12px 20px; border-radius: 8px; font-weight: 600; display: none; z-index: 999; }
+    .toast.error { background: #b62324; }
+    .toast.show { display: block; }
+    .overlay { position: fixed; inset: 0; background: rgba(13,17,23,0.75); display: none; align-items: center; justify-content: center; z-index: 200; }
+    .overlay.show { display: flex; }
+    .spinner { width: 48px; height: 48px; border: 5px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<div class="overlay" id="overlay"><div class="spinner"></div></div>
+
+<header class="header">
+  <div class="header-title">🤖 AI Code Review — <a href="{{ pr_url }}" target="_blank">{{ pr_title }}</a></div>
+  <div class="header-meta">by {{ pr_author }} &nbsp;·&nbsp; thread: {{ thread_id }}</div>
+</header>
+
+<main class="main">
+  <div class="summary-bar">
+    <span class="badge badge-total">{{ findings | length }} Total</span>
+    <span class="badge badge-high">🔴 {{ high_count }} High</span>
+    <span class="badge badge-medium">🟡 {{ medium_count }} Medium</span>
+    <span class="badge badge-low">🟢 {{ low_count }} Low</span>
+  </div>
+
+  <form id="review-form">
+    <input type="hidden" name="run_id"    value="{{ run_id }}" />
+    <input type="hidden" name="thread_id" value="{{ thread_id }}" />
+
+    <!-- HIGH -->
+    <div class="section-header">🔴 High Severity</div>
+    {% set high_list = [] %}
+    {% for f in findings %}{% if f.severity == "HIGH" %}{% set _ = high_list.append(f) %}{% endif %}{% endfor %}
+    {% if high_list %}
+      {% for f in high_list %}
+      <div class="finding-card" id="card-{{ loop.index0 }}">
+        <div class="finding-check">
+          <input type="checkbox" checked onchange="toggleCard(this, {{ loop.index0 }})" />
+        </div>
+        <div>
+          <div class="finding-meta">
+            <span class="sev-pill sev-HIGH">HIGH</span>
+            <span class="cat-pill">{{ f.category | replace("_"," ") }}</span>
+            <span class="file-loc">{{ f.file }}:{{ f.line }}</span>
+          </div>
+          <div class="finding-message">{{ f.message }}</div>
+          {% if f.suggestion %}<div class="finding-suggestion">💡 {{ f.suggestion }}</div>{% endif %}
+          <input type="hidden" name="file_{{ loop.index0 }}"       value="{{ f.file }}" />
+          <input type="hidden" name="line_{{ loop.index0 }}"       value="{{ f.line }}" />
+          <input type="hidden" name="severity_{{ loop.index0 }}"   value="{{ f.severity }}" />
+          <input type="hidden" name="category_{{ loop.index0 }}"   value="{{ f.category }}" />
+          <input type="hidden" name="message_{{ loop.index0 }}"    value="{{ f.message }}" />
+          <input type="hidden" name="suggestion_{{ loop.index0 }}" value="{{ f.suggestion }}" />
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}<p class="empty">No high severity findings.</p>{% endif %}
+
+    <!-- MEDIUM -->
+    <div class="section-header">🟡 Medium Severity</div>
+    {% set medium_list = [] %}
+    {% for f in findings %}{% if f.severity == "MEDIUM" %}{% set _ = medium_list.append(f) %}{% endif %}{% endfor %}
+    {% if medium_list %}
+      {% for f in medium_list %}
+      {% set idx = loop.index0 + 1000 %}
+      <div class="finding-card" id="card-{{ idx }}">
+        <div class="finding-check">
+          <input type="checkbox" checked onchange="toggleCard(this, {{ idx }})" />
+        </div>
+        <div>
+          <div class="finding-meta">
+            <span class="sev-pill sev-MEDIUM">MEDIUM</span>
+            <span class="cat-pill">{{ f.category | replace("_"," ") }}</span>
+            <span class="file-loc">{{ f.file }}:{{ f.line }}</span>
+          </div>
+          <div class="finding-message">{{ f.message }}</div>
+          {% if f.suggestion %}<div class="finding-suggestion">💡 {{ f.suggestion }}</div>{% endif %}
+          <input type="hidden" name="file_{{ idx }}"       value="{{ f.file }}" />
+          <input type="hidden" name="line_{{ idx }}"       value="{{ f.line }}" />
+          <input type="hidden" name="severity_{{ idx }}"   value="{{ f.severity }}" />
+          <input type="hidden" name="category_{{ idx }}"   value="{{ f.category }}" />
+          <input type="hidden" name="message_{{ idx }}"    value="{{ f.message }}" />
+          <input type="hidden" name="suggestion_{{ idx }}" value="{{ f.suggestion }}" />
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}<p class="empty">No medium severity findings.</p>{% endif %}
+
+    <!-- LOW -->
+    <div class="section-header">🟢 Low Severity</div>
+    {% set low_list = [] %}
+    {% for f in findings %}{% if f.severity == "LOW" %}{% set _ = low_list.append(f) %}{% endif %}{% endfor %}
+    {% if low_list %}
+      {% for f in low_list %}
+      {% set idx = loop.index0 + 2000 %}
+      <div class="finding-card" id="card-{{ idx }}">
+        <div class="finding-check">
+          <input type="checkbox" checked onchange="toggleCard(this, {{ idx }})" />
+        </div>
+        <div>
+          <div class="finding-meta">
+            <span class="sev-pill sev-LOW">LOW</span>
+            <span class="cat-pill">{{ f.category | replace("_"," ") }}</span>
+            <span class="file-loc">{{ f.file }}:{{ f.line }}</span>
+          </div>
+          <div class="finding-message">{{ f.message }}</div>
+          {% if f.suggestion %}<div class="finding-suggestion">💡 {{ f.suggestion }}</div>{% endif %}
+          <input type="hidden" name="file_{{ idx }}"       value="{{ f.file }}" />
+          <input type="hidden" name="line_{{ idx }}"       value="{{ f.line }}" />
+          <input type="hidden" name="severity_{{ idx }}"   value="{{ f.severity }}" />
+          <input type="hidden" name="category_{{ idx }}"   value="{{ f.category }}" />
+          <input type="hidden" name="message_{{ idx }}"    value="{{ f.message }}" />
+          <input type="hidden" name="suggestion_{{ idx }}" value="{{ f.suggestion }}" />
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}<p class="empty">No low severity findings.</p>{% endif %}
+
+    <!-- Notes -->
+    <div class="notes-section">
+      <label for="human_notes">Reviewer Notes (optional)</label>
+      <textarea id="human_notes" name="human_notes" placeholder="Add notes to append to the PR review..."></textarea>
+    </div>
+
+    <!-- Actions -->
+    <div class="action-bar">
+      <button type="button" class="btn btn-approve" onclick="submitReview(true)">✅ Approve &amp; Post to GitHub</button>
+      <button type="button" class="btn btn-reject"  onclick="submitReview(false)">❌ Reject — Do Not Post</button>
+    </div>
+  </form>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  function toggleCard(checkbox, idx) {
+    document.getElementById("card-" + idx).classList.toggle("suppressed", !checkbox.checked);
+  }
+
+  function showToast(msg, isError) {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.className = "toast show" + (isError ? " error" : "");
+    setTimeout(() => { t.className = "toast"; }, 4000);
+  }
+
+  async function submitReview(approved) {
+    const form = document.getElementById("review-form");
+    const data = new FormData(form);
+
+    const findings = [];
+    document.querySelectorAll(".finding-card").forEach(card => {
+      const idx = card.id.replace("card-", "");
+      const checked = card.querySelector("input[type=checkbox]").checked;
+      findings.push({
+        file:       data.get("file_" + idx)       || "",
+        line:       parseInt(data.get("line_" + idx) || "1"),
+        severity:   data.get("severity_" + idx)   || "LOW",
+        category:   data.get("category_" + idx)   || "",
+        message:    data.get("message_" + idx)     || "",
+        suggestion: data.get("suggestion_" + idx)  || "",
+        approved:   checked,
+      });
+    });
+
+    const payload = {
+      run_id:      data.get("run_id"),
+      thread_id:   data.get("thread_id"),
+      approved:    approved,
+      human_notes: data.get("human_notes") || "",
+      findings:    findings,
+    };
+
+    document.getElementById("overlay").classList.add("show");
+
+    try {
+      const res  = await fetch("/review/submit", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify(payload),
+      });
+      const json = await res.json();
+      document.getElementById("overlay").classList.remove("show");
+
+      if (res.ok) {
+        showToast(approved ? "✅ Approved! Posting to GitHub..." : "❌ Rejected.");
+        setTimeout(() => window.location.href = "/review/done?approved=" + approved, 2500);
+      } else {
+        showToast("Error: " + (json.detail || "Unknown"), true);
+      }
+    } catch (err) {
+      document.getElementById("overlay").classList.remove("show");
+      showToast("Network error: " + err.message, true);
+    }
+  }
+</script>
+</body>
+</html>
